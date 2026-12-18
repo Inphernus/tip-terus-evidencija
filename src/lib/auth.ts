@@ -15,13 +15,16 @@ export type Profile = {
 /** Trenutno prijavljeni djelatnik; preusmjerava na prijavu ako ga nema ili je deaktiviran. */
 export const getCurrentUser = cache(async (): Promise<Profile> => {
   const supabase = await createSupabase();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) redirect("/prijava");
+  // getClaims provjerava potpis JWT-a lokalno (uz asimetrične ključeve, bez poziva Auth serveru);
+  // getUser bi svaki put išao na Supabase Auth. Deaktivaciju i dalje hvata provjera profila ispod.
+  const { data: auth } = await supabase.auth.getClaims();
+  const userId = auth?.claims?.sub;
+  if (!userId) redirect("/prijava");
 
   const { data: profile } = await supabase
     .from("profiles")
     .select("id, first_name, last_name, email, role, active")
-    .eq("id", auth.user.id)
+    .eq("id", userId)
     .single<Profile>();
 
   if (!profile || !profile.active) {

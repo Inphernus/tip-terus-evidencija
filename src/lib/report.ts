@@ -1,5 +1,5 @@
 import "server-only";
-import { loadEmployee, loadEmployees, loadPeriod, loadWeeks, type Employee, type PeriodSummary, type WeekSummary } from "@/lib/data";
+import { loadEmployee, loadEmployees, loadPeriodsWithWeeks, type Employee, type PeriodSummary, type WeekSummary } from "@/lib/data";
 import { dateRange, isValidDate, monthRange, zagrebDate } from "@/lib/time";
 
 export const MAX_DAYS = 366;
@@ -36,12 +36,9 @@ export async function loadReport(params: ReportParams): Promise<Report | null> {
     employees = await loadEmployees({ includeInactive: true });
   }
 
-  const [summaries, weeks] = await Promise.all([
-    Promise.all(employees.map((e) => loadPeriod(e.id, params.from, params.to))),
-    Promise.all(employees.map((e) => loadWeeks(e.id, params.from, params.to))),
-  ]);
+  const data = await loadPeriodsWithWeeks(employees.map((e) => e.id), params.from, params.to);
   const rows = employees
-    .map((employee, i) => ({ employee, summary: summaries[i], weeks: weeks[i] }))
+    .map((employee) => ({ employee, ...data.get(employee.id)! }))
     // Neaktivni djelatnici ulaze u zbirni prikaz samo ako imaju sate u razdoblju.
     .filter((r) => params.userId || r.employee.active || r.summary.totalHours > 0);
   return { params, rows };

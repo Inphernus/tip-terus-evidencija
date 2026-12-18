@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { AppHeader } from "@/components/app-header";
 import { requireAdmin } from "@/lib/auth";
-import { fullName, groupWeeks, loadEmployees, loadPeriod } from "@/lib/data";
+import { fullName, groupWeeks, loadDays, loadEmployees, summarize } from "@/lib/data";
 import { ABSENCE_LABEL, DAILY_LIMIT, formatHours, sumHours, WEEKLY_LIMIT, type TimeEntry } from "@/lib/hours";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { addDays, formatDate, mondayOf, monthLabel, monthRange, weekdayShort, zagrebDate, zagrebTime } from "@/lib/time";
@@ -19,9 +19,9 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const year = Number(today.slice(0, 4));
   // Zadnja 4 tjedna (uključujući tekući) za provjeru dnevnog i tjednog limita.
   const checkFrom = addDays(mondayOf(today), -21);
-  const [periods, recent, unclosedRes, holidaysRes] = await Promise.all([
-    Promise.all(employees.map((e) => loadPeriod(e.id, from, to, now))),
-    Promise.all(employees.map((e) => loadPeriod(e.id, checkFrom, today, now))),
+  const [days, unclosedRes, holidaysRes] = await Promise.all([
+    // Jedno učitavanje pokriva i tekući mjesec i zadnja 4 tjedna.
+    loadDays(employees.map((e) => e.id), checkFrom < from ? checkFrom : from, to > today ? to : today, now),
     createSupabaseAdmin()
       .from("time_entries")
       .select("id, user_id, work_date, start_at")
@@ -30,6 +30,8 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
       .order("work_date"),
     createSupabaseAdmin().from("holidays").select("date, name").gte("date", `${year - 1}-01-01`).lte("date", `${year + 1}-12-31`).order("date"),
   ]);
+  const periods = employees.map((e) => summarize(days.get(e.id)!, from, to));
+  const recent = employees.map((e) => summarize(days.get(e.id)!, checkFrom, today));
   const holidays = (holidaysRes.data ?? []).map((h: { date: string; name: string }) => ({
     date: h.date,
     label: `${formatDate(h.date)} (${weekdayShort(h.date)}) – ${h.name}`,
