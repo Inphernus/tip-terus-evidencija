@@ -16,6 +16,14 @@ async function log(adminId: string, userId: string, action: string, oldData: unk
     .insert({ changed_by: adminId, user_id: userId, action, old_data: oldData, new_data: newData, note });
 }
 
+/** Isti zapisi kao `log` za više djelatnika, jednim upisom. */
+async function logMany(adminId: string, userIds: string[], action: string, oldData: unknown, newData: unknown, note: string | null) {
+  if (userIds.length === 0) return;
+  await createSupabaseAdmin()
+    .from("audit_log")
+    .insert(userIds.map((userId) => ({ changed_by: adminId, user_id: userId, action, old_data: oldData, new_data: newData, note })));
+}
+
 function refresh(userId: string, date?: string) {
   revalidatePath("/admin");
   revalidatePath(`/admin/djelatnici/${userId}`);
@@ -258,7 +266,7 @@ export async function setHolidayForAll(_prev: FormState, formData: FormData): Pr
   if (remove) {
     const { data, error } = await db.from("absences").delete().eq("date", date).eq("type", "blagdan").select("user_id");
     if (error) return { error: "Oznake nisu uklonjene." };
-    for (const row of data ?? []) await log(admin.id, row.user_id, "blagdan uklonjen (svi)", { date }, null, note);
+    await logMany(admin.id, (data ?? []).map((row) => row.user_id), "blagdan uklonjen (svi)", { date }, null, note);
     revalidatePath("/admin", "layout");
     return { success: `Blagdan uklonjen za ${data?.length ?? 0} djelatnika.` };
   }
@@ -272,7 +280,7 @@ export async function setHolidayForAll(_prev: FormState, formData: FormData): Pr
     .upsert(rows, { onConflict: "user_id,date", ignoreDuplicates: true })
     .select("user_id");
   if (error) return { error: "Oznake nisu spremljene. Je li pokrenuta migracija 002_blagdan.sql?" };
-  for (const row of data ?? []) await log(admin.id, row.user_id, "blagdan (svi)", null, { date, type: "blagdan" }, note);
+  await logMany(admin.id, (data ?? []).map((row) => row.user_id), "blagdan (svi)", null, { date, type: "blagdan" }, note);
 
   revalidatePath("/admin", "layout");
   const skipped = rows.length - (data?.length ?? 0);

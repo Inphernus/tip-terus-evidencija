@@ -3,21 +3,19 @@ import { notFound } from "next/navigation";
 import { AppHeader } from "@/components/app-header";
 import { PeriodTable } from "@/components/period-table";
 import { requireAdmin } from "@/lib/auth";
-import { fullName, loadEmployee, loadPeriod, loadWeeks } from "@/lib/data";
+import { fullName, loadEmployee, loadPeriodWithWeeks } from "@/lib/data";
 import { monthLabel, monthRange, parseMonth, shiftMonth, zagrebDate } from "@/lib/time";
 import { AbsenceRangeForm, ActiveToggle, PasswordResetForm } from "./employee-forms";
 
 export default async function EmployeePage({ params, searchParams }: PageProps<"/admin/djelatnici/[id]">) {
   const admin = await requireAdmin();
   const { id } = await params;
-  const employee = await loadEmployee(id);
-  if (!employee) notFound();
-
   const today = zagrebDate();
   const currentMonth = today.slice(0, 7);
   const month = parseMonth((await searchParams).mjesec, currentMonth);
   const [from, to] = monthRange(month, today);
-  const [summary, weeks] = await Promise.all([loadPeriod(id, from, to), loadWeeks(id, from, to)]);
+  const [employee, { summary, weeks }] = await Promise.all([loadEmployee(id), loadPeriodWithWeeks(id, from, to)]);
+  if (!employee) notFound();
   const base = `/admin/djelatnici/${id}`;
 
   return (
